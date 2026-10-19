@@ -10,9 +10,13 @@ Interview-prep notes on the systems side of large models. Each page opens with t
 |---|---|
 | [Metrics & Performance Concepts](metrics.md) | Compute, memory bandwidth or communication: find which one limits you, then measure how well you use it. |
 | [Serving Pipeline & Interview Checklist](serving-pipeline.md) | The end-to-end request path, FlashAttention's online softmax, and rapid-fire interview answers. |
+| [Transformer & Attention Costs](transformer-attention.md) | Count parameters, FLOPs and KV cache for a transformer. Attention is the part that scales with sequence length. |
+| [GPU Architecture & CUDA Basics](gpu-cuda.md) | Keep data in fast, small memory levels. Tiling and fusion are how kernels avoid slow HBM. |
 | [LLM Serving](llm-serving.md) | Prefill is compute-bound and decode is memory-bandwidth-bound. Every serving trick targets one of the two. |
 | [Distributed Training](distributed-training.md) | Each parallelism splits something different across GPUs and pays for it in communication. |
 | [RL Post-Training Infrastructure](rl-post-training.md) | RL alternates inference-heavy rollouts with training-heavy updates, and the hard part is coordinating the two. |
+| [Mixture of Experts](moe.md) | Many experts, few active per token: dense-model FLOPs with a much larger memory and all-to-all bill. |
+| [PEFT: LoRA & QLoRA](peft.md) | Freeze the base model and train a small low-rank update, so fine-tuning fits on far fewer GPUs. |
 
 ## Numbers worth memorising
 
