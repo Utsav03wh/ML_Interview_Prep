@@ -137,6 +137,7 @@ FlashAttention is the extreme case: matmul, softmax and matmul fused into one ke
 
 ## Reading list
 
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 4 (GPU architecture and CUDA programming) and Week 7 (data layouts, GEMM)
 - NVIDIA CUDA C++ Programming Guide (the first chapters) and the H100 architecture whitepaper
 - Horace He, *Making Deep Learning Go Brrrr From First Principles*
 - Simon Boehm, *How to Optimize a CUDA Matmul Kernel for cuBLAS-like Performance*

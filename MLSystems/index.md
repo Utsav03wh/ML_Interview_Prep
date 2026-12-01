@@ -6,6 +6,8 @@ title: ML Systems Design Notes
 
 Interview-prep notes on the systems side of large models. Each page opens with the **core idea**, then goes through the concepts with back-of-envelope numbers, and ends with a reading list and likely interview questions.
 
+Companion course: [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule). The schedule's slides are a good place to go deeper on any topic here.
+
 | Topic | Core idea in one line |
 |---|---|
 | [Metrics & Performance Concepts](metrics.md) | Compute, memory bandwidth or communication: find which one limits you, then measure how well you use it. |
@@ -17,6 +19,7 @@ Interview-prep notes on the systems side of large models. Each page opens with t
 | [RL Post-Training Infrastructure](rl-post-training.md) | RL alternates inference-heavy rollouts with training-heavy updates, and the hard part is coordinating the two. |
 | [Mixture of Experts](moe.md) | Many experts, few active per token: dense-model FLOPs with a much larger memory and all-to-all bill. |
 | [PEFT: LoRA & QLoRA](peft.md) | Freeze the base model and train a small low-rank update, so fine-tuning fits on far fewer GPUs. |
+| [Worked Design Questions](design-questions.md) | Two full interview answers (GRPO training system, 70B chat serving) with numbers, trade-offs and follow-ups. |
 
 ## Numbers worth memorising
 

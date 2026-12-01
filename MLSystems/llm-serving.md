@@ -238,6 +238,7 @@ Always quote tail percentiles (P50/P90/P99), not just means. There is a basic **
 
 ## Reading list
 
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Lectures 9–10 (continuous batching, PagedAttention, RadixAttention, speculative decoding)
 - vLLM blog post, and Kwon et al., *Efficient Memory Management for LLM Serving with PagedAttention* (SOSP 2023)
 - Anyscale blog: *How continuous batching enables 23x throughput in LLM inference*
 - Zhong et al., *DistServe: Disaggregating Prefill and Decoding for Goodput-optimized LLM Serving* (OSDI 2024)

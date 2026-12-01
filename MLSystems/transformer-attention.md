@@ -139,3 +139,7 @@ Per layer, the activations saved for backward are about `s·b·d·(34 + 5·a·s/
 - Why does the causal mask make a KV cache possible?
 - Why is the naive attention kernel memory-bound, and how does FlashAttention fix that?
 - How would you extend a model's context from 8K to 128K? What breaks (positions, memory, compute)?
+
+## Reading list
+
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 5 (transformers, attention, optimizations)

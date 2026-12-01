@@ -14,7 +14,7 @@ def euclidean_dist(X, centeroids):
   return [num_samples,k] matrix of dist    
     """
     diff = X[:,np.newaxis,:] - centeroids[np.newaxis,:,:]
-     # [N,D] --- [N,1,D] - [k,D] --- [1,K,D] == [N,K,D]
+    # [N,D] --- [N,1,D] - [k,D] --- [1,K,D] == [N,K,D]
     return np.sqrt((diff**2).sum(axis=2))
 
 def kmeans(X,k,max_iters=100,tol=1e-4):

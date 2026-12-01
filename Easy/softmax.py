@@ -26,5 +26,5 @@ def log_softmax(x,dim):
     return shifted_x - log_sum 
 
 
-
+# learn about z loss basically it add (logz)^2 term to original loss 
 

@@ -104,6 +104,7 @@ Result: a 7B model's base weights take ~3.5 GB, and a **65B/70B model can be fin
 
 ## Reading list
 
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 10 (PEFT / LLM fine-tuning)
 - Hu et al. 2021, *LoRA: Low-Rank Adaptation of Large Language Models*
 - Dettmers et al. 2023, *QLoRA*
 - Biderman et al. 2024, *LoRA Learns Less and Forgets Less*

@@ -1,0 +1,39 @@
+https://blog.ml.cmu.edu/2025/11/26/how-to-explore-to-scale-rl-training-of-llms-on-hard-problems/
+
+With the advent of the first release of DeepSeek R1, everybody started doing RL on their own models, with long chains of thought, to improve capability on certain tasks. But RL merely sharpens whatever the pre-trained model already knows, demonstrating that RL actually works. A natural question is whether we can continue to scale compute or experience on RL training and expect it to keep improving. Unfortunately, for current RL methods, the answer is no. 
+
+Exploration problems
+
+By exploration, we mean the approach required to discover at least one correct solution for a given problem so that the RL training algorithm can now learn from this trace. 
+
+
+Three main standard techniques 
+
+1) Entropy bonus , like giving more rewards for visiting more states and actions / token level Entropy
+
+2) Generous ppo clipping ratio
+
+3) Learn in easy tasks (less output lengths) and explore on hard (more output lengths) often called chaining / extrapolating 
+
+This means learning on arbitrary easy problems do not transfer the exploration capabilities needed for hard ones.
+
+Transfer from easy problems alone cannot drive exploration on very hard problems.
+As training improves performance on easy problems learning signal is starved on the hard ones, 
+and this hinders the model from exploring discovering solutions to hard problems.
+
+Better use off-policy RL for exploration
+
+Rely on importance-sampling corrections to account for the distribution shift between
+on-policy and offline data  Although appealing in principle, importance ratios in very large action
+spaces suffer from variance explosion or unbounded bias, which in LLM leads to optimization pathologies such as gradient norm blow-up, entropy blow-up or collapse
+
+
+Conventional Approach:
+Do warmstart SFT on expert traces before on policy RL. Behaviour cloning + RL .
+Problem : Human outputs are type mismatch compared to traces by LLMs to far off-policy.
+Entropy collapse.
+
+POPE paper (Priviliged onpolicy exploration)
+Use expert human solutions inside prompts as prefixes to guide exploration on hard problems.(Hard + guide)
+in this setup the model never takes gradient updates on the guidance tokens but rather only conditions on guidance to still learn fully on-policy. 
+

@@ -1,0 +1,127 @@
+Good retriever 
+
+Static word ---> word2vec covers a word type 
+contextual --> BERT and Roberta a token in context 
+Passage --> sentence -bert  a chunk 
+Multimodal ---> CLIP text or image shared space 
+Graph --> node2vec, GNN encoders  a node or relaion 
+
+
+Chunking 
+1) fixed size chunking 
+2) semantic chunking : segment via logical boundaries 
+3) context-enriced chunking : carry addiotnal metadata or summarise per chunk 
+4) Ai driven chunking :  ask an LLM to find natural breakpoints 
+
+Cotextual retrieval : run prompt fur ever chunk to situate it within the document 
+something like 
+{{WHOLE_DOCUMENT}}
+Here is the chunk we want to situate
+within the whole document
+{{CHUNK_CONTENT}}
+Please give a short succinct context to
+situate this chunk within the overall
+document for the purposes of improving
+search retrieval of the chunk. Answer
+only with the succinct context and
+nothing else. 
+
+Late chunking : instead of splitting a document into chunks first and embedding each chunk in 
+isolation, you pass the entire document through a long-context embedding model first, get contextualized token-level representations, and then pool the token vectors within each chunk's span to form chunk embeddings.
+Step by STep 
+1) Full-Document Forward Pass: Feed the whole document (up to the embedding model's context window) into a long-context bi-encoder/embedding model so self-attention across the entire text shapes every token's hidden state.
+
+2) Preserve Token-Level Representations: Instead of immediately pooling all tokens into a single document vector, retain the sequence of contextualized token embeddings produced by the transformer layers.
+
+3) Span-Aware Pooling: Map each chunk boundary (fixed token window, sentence boundary, or structural section) onto token index ranges, and apply pooling (such as mean pooling) over the tokens belonging to each chunk.
+
+4) Index Chunk Vectors: Store each resulting chunk vector in your vector index alongside its text span for retrieval.
+
+Hierarchical/ tree structured Indexing : RAPTOR 
+
+For questions whose answer is spread across a document, single chunk representation can’t help
+• Build a tree, bottom up: embed chunks → cluster them → summarize each cluster with an LLM
+→ embed the summaries → repeat
+• Retrieve across levels: a detail question matches a leaf, a thematic question matches a node
+
+Graph RAG 
+
+## Vector search
+The task: given a query vector, return the top-k of N chunk vectors
+• Exact search: brute-force scan, 𝑂(𝑁 ⋅ 𝑑) per query
+• Approximate nearest neighbor (ANN): trade a little recall for a lot of speed
+○ Inverted File Index (IVF): cluster the index, probe only the nearest centroids
+○ Product Quantization (PQ): compress each vector into a short code
+○ HNSW: multi-layer proximity graph, greedy descent from a coarse layer
+
+**HNSW**Hierarchical Navigable Small World
+
+Different Types of retrievers
+1) Word Overlap BM25: keyword-based ranking function used to score how relevant a document is to a query.
+Like TF-IDF but incoporates length normalisaiton.TF-IDF. Seeing a word 1 time vs. 5 times is a big difference, but 50 vs. 55 barely matters. BM25 caps the benefit of repetition, so keyword stuffing doesn't win.
+Length normalization (b) prevents long documents from winning just because they have more
+
+
+Hybrid search: BM25 + embeddings
+
+Most production RAG systems combine both. Embeddings capture meaning ("how do I fix a slow app" matches "performance optimization"), while BM25 catches exact terms embeddings often blur (like ERR_CONN_RESET or a person's name).
+
+The two result lists are typically merged using Reciprocal Rank Fusion (RRF), which scores each document by its rank in each list:
+sim(q, p) = E_Q(q)ᵀ · E_P(p)
+
+Dense Passage Retrieval 
+It converts both the question and every passage into dense vectors (e.g., 768 numbers each), placed so that a question lands
+close to the passages that answer it. Retrieval then becomes a nearest-neighbor search in vector space
+1) Uses a dual encider each for query and the passage and all he passages can be encoded offline 
+similarity is a simple dot product 
+
+How is it trained 
+The goal is to make the question vector close to its correct passage and far from irrelevant ones. Training data is (question, positive passage) pairs, plus negatives, with this contrastive loss:
+L = -log [ exp(sim(q, p⁺)) / ( exp(sim(q, p⁺)) + Σ exp(sim(q, pⱼ⁻)) ) ]
+
+Cross-Encoders and Reranking
+• Bi-encoder (retrieval): query and passage encoded separately
+• Cross-encoder (reranking): query and passage go through the model
+together, full attention across both 
+
+Late Interactions : s a neural retrieval paradigm that sits between bi-encoders (single-vector representations) and cross-encoders (full query-document attention at every layer).
+ColBERT encodes the query and each document independently into contextualized token embeddings, pre-computes and indexes the document token vectors offline, and compares them at query time using a cheap token-level operator called MaxSim.
+
+How it works 
+1)Docuemnts:  Independent conteutal encoding of docs + linear projection represented as token vectors for each token in the doc 
+query: $q$ is similarly encoded into contextualized token vectors
+
+2) Late Interactions via MaxSim 
+For each query token $i$, compute its similarity (dot product or cosine similarity) against all token embeddings in candidate document $d$, and take the maximum similarity (MaxSim)—finding the closest matching token in $d$ for query token $i$.
+then sum it score(q, d) = Σ over query tokens i  [ max over doc tokens j  (qᵢ · dⱼ) ]
+
+SELF RAG
+trains a single language model to decide on-demand when to retrieve, critique the relevance and support of retrieved passages, and 
+evaluate the overall usefulness of its own generated segments—all by emitting special reflection tokens directly in its vocabulary
+ during generation.
+
+how is it trained 
+Critic Model Training: A smaller dataset of (input, retrieved passage, output) triples is annotated using a strong teacher LLM (originally GPT-4) with the four reflection labels, and used to fine-tune a standalone Critic LM.
+
+Generator Training: The Critic LM runs over a large instruction-following and knowledge-intensive dataset, inserting 
+reflection tokens and retrieved passages inline into training sequences. The Generator LM is then trained with standard
+ next-token cross-entropy loss over both regular text tokens and reflection tokens—teaching it both when to emit critique
+  tokens and how to condition its generation on them.
+
+Search R1 
+Search-R1 (Jin et al., 2025) uses reinforcement learning (PPO or GRPO) to train an LLM to interleave step-by-step reasoning 
+(<think>) with multi-turn search queries (<search>) directly from outcome rewards.   Reasoning + Search Loop: Instead of following 
+a fixed retrieve-once or predefined reflection-token rubric, the model decides on its own when to reason, emit a search query,
+read returned search results, and run follow-up searches as needed.   RL Training & Loss Masking: Trained end-to-end 
+with RL (such as GRPO or PPO) using a verifiable answer reward (like exact match), while masking out tokens from external 
+search results in the policy gradient loss since the model cannot directly control environment observations.  
+Emergent Multi-Hop Behavior: Learns query reformulation and multi-step information gathering automatically via 
+trial-and-error rather than relying on hand-labeled critique traces or distilled critic annotations.
+
+LMs can learn how to use Tools Toolformer (https://arxiv.org/abs/2302.04761)
+1) How can LLMs be trained to calls tools on their own ?
+Toolformer teaches a pretrained language model when and how to use tools by turning ordinary text into training examples. Given a few demonstrations per tool, the model proposes places to insert a call and the arguments to pass. Each candidate call is executed and tested against the document’s actual continuation. A call is kept only if seeing its result reduces prediction loss enough compared with both seeing no call and seeing the call without its result. This filtering loss gives more weight to tokens immediately after the call, where its benefit should be clearest. arxiv.org
+
+The authors insert the retained calls and results into the original text, then fine-tune the same model on this augmented corpus using standard next-token prediction. This teaches it to choose a tool, write its arguments, and use the returned information. At inference, when the model generates a call, decoding pauses, the tool executes, and the model resumes with the result in its context.
+
+

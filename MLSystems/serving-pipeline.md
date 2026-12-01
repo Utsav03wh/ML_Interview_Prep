@@ -176,3 +176,7 @@ Standard decoding runs one large-model pass per token. Speculative decoding has 
 - Static vs continuous batching, and what PagedAttention adds on top.
 - Why is TP kept inside a node?
 - What does FlashAttention avoid writing to HBM, and why is it still exact?
+
+## Reading list
+
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 9 (LLM serving)

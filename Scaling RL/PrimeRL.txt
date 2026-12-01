@@ -1,0 +1,229 @@
+Prime Intellect's framework for large-scale reinforcement learning (RL) post-training of LLMs.
+
+- It runs asynchronous RL. Inference (rollout generation) and training run at the same time, which keeps GPUs busy for agentic workloads.
+- The trainer uses PyTorch FSDP2. Inference uses vLLM.
+- It is built to scale to 1000+ GPUs and 1T+ parameter MoE models. It supports expert parallelism and context parallelism, and FP8 inference.
+- It covers SFT, RL, and evals end to end.
+- It plugs into verifiers environments from the Environments Hub, including SWE and agentic environments.
+- It deploys multi-node through Slurm.
+- It supports Llama, Qwen3 and Qwen3.5 (including VLMs), GLM, GPT-OSS, MiniMax, Nemotron and others.
+
+What RL implementations it has
+
+Everything is selected by algo.type in [orchestrator.train.algo] (see docs/algorithms.md).
+
+┌───────────────────┬────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│     algo.type     │                                                                       What it is                                                                       │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ grpo (default)    │ Group-relative advantages. It samples group_size rollouts per prompt and uses reward minus the group mean, normalized by the group standard deviation. │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ max_rl            │ Like GRPO, but normalizes by the group mean instead of the standard deviation. This upweights hard prompts.                                            │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ rae               │ Uses a per-agent EMA baseline. It is meant for multi-agent self-play.                                                                                  │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ hierarchical_grpo │ GRPO for proposer/solver environments.                                                                                                                 │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ echo              │ GRPO plus a cross-entropy loss on tool and observation tokens.                                                                                         │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ opd               │ On-policy distillation. The policy samples and gets per-token reverse KL against a frozen teacher.                                                     │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ opsd              │ Self-distillation, where the policy is its own teacher and is conditioned on a demonstration.                                                          │
+├───────────────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ sft               │ Hard distillation. A frozen teacher generates the rollouts and the policy trains on them with cross-entropy.                                           │
+└───────────────────┴────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+- Loss: the trainer doesn't know which algorithm is running. It sums three components: rl, ce and ref_kl. The default RL loss is IPO (also called AIPO). IcePop and custom losses are options.
+- Async: training is one step off-policy by default, and max_staleness=8 bounds how stale a token can be.
+- Mixing: you can run a different algorithm for each environment in one run.
+
+Usual workflow for a new model, task and algorithm
+
+Everything is TOML-driven. The template is examples/basic/reverse-text/rl.toml, and the launch command is uv run rl @ your.toml.
+
+1. Get the setup working. Run uv sync --all-extras and the validation steps from the README. The full RL stack needs at least 2 GPUs, one for inference and one for the trainer.
+2. Run the reverse-text example as a smoke test. It takes a few minutes and confirms the whole pipeline works.
+3. Pick or write the environment. Environments are verifiers environments, which supply a taskset (the data and prompts), a reward function, and a harness for multi-turn or tool use. You can use one from the Environments Hub or in deps/prime-envs. For a custom task, write a new verifiers env and install it as a uv workspace member with uv sync --package <env>. Then reference it with env.taskset.id = "<your-env>".
+4. Copy an example config and edit it.
+   - [model] name: any supported architecture from the README table.
+   - [[orchestrator.train.source]]: your env.
+   - [orchestrator.train.algo] type: grpo, opd or another from the table.
+   - batch_size, group_size, max_completion_tokens and seq_len.
+   - [trainer.optim] lr.
+   - An eval source and interval.
+   - If the model isn't in the renderer map, set [orchestrator.renderer] name explicitly.
+   - Optionally add LoRA (see alphabet-sort) and W&B monitoring.
+5. Optionally SFT warm up first. Use uv run sft @ ... if the base model can't get any reward yet. The reverse-text and wordle examples do this.
+6. Smoke test, then scale. Run a few steps first. Check that the reward isn't flat and that the group's rewards aren't all identical, since that gives zero advantage. Check the staleness and mismatch-KL metrics. Then raise max_steps, batch size and GPU count (docs/scaling.md).
+7. Evaluate and checkpoint. Online evals run every eval.interval steps. You can also run standalone evals against any inference server (docs/eval.md).
+
+
+
+The trainer's loss is the sum of three components: rl, ce and ref_kl. The definitions below come from docs/algorithms.md and src/prime_rl/trainer/rl/loss.py.
+
+The three components
+
+Each component has its own per-token weight stream and its own normalization. Each is divided by its own global token count, so one component doesn't dilute another.
+
+1. rl: the policy-gradient loss
+
+This is the loss for grpo, max_rl, rae, hierarchical_grpo, and the action tokens in echo. It is configured under [trainer.loss], and there are three variants.
+
+IPO (default)
+- Formula: -(1/N) Σ 1(|π − μ| ≤ ε) · τ·Â · (π/μ)
+- Â is the advantage: how much better this rollout was than its group. The reward is group-normalized on the orchestrator.
+- π is the current trainer policy's probability of the sampled token. μ is the probability under the policy that generated the rollout (the inference snapshot).
+- π/μ is the importance ratio. It corrects for the data being slightly off-policy because of async training.
+- The trust region drops any token whose probability changed by more than ε in absolute terms, with ε = 0.3 by default. It uses the probability difference, not the ratio. The IPO doc (docs/ipo.md) argues this is more stable, because a rare token's ratio can swing wildly while its probability barely moves.
+- Knobs: eps and adv_tau.
+- The ratio is also capped by max_importance_ratio.
+
+IcePop (opt-in)
+- Same policy-gradient term, but it keeps a token only if the ratio π/μ is inside [0.2, 5.0].
+- It comes from a paper on stabilizing MoE RL. The mismatch between trainer and inference numerics can spike on MoE models.
+- It has an optional score-centering mode. That adds a baseline correction using the sampler's top-k probabilities.
+
+Custom
+- You write a per-sequence function in Python. The docs show a PPO-clip example.
+
+2. ce: cross-entropy
+
+- This is plain masked negative log-likelihood, -log π(token), i.e. imitation.
+- sft uses it on a frozen teacher's tokens.
+- echo uses it on environment tokens such as tool outputs, with a small weight alpha = 0.1.
+
+
+3. ref_kl: reference-model KL
+
+- This is used by opd and opsd (distillation).
+- The per-token signal is the reverse KL to a reference model, log π_ref − log π, used as the policy-gradient signal. A token the teacher likes more than the student gets pushed up.
+- It also has importance-ratio correction and a one-sided trust region, since the rollouts are slightly stale.
+- The reference logprobs come from a vLLM endpoint, because that is the only server that exposes prompt_logprobs.
+
+How they combine
+
+- Each token gets a weight per component: rl_weights, ce_weights and ref_kl_weights.
+- A weight of 0 removes the token from that component entirely, from both the loss and the normalizing count.
+- Components can overlap on the same token, and their gradients add. For example, echo puts rl on actions and ce on observations.
+- A plain GRPO run ships no weight streams. That means rl weight 1 on every trainable token.
+
+How prime rl handles GRPO
+- Group baseline: it samples group_size rollouts for the same prompt, scores each one s_i, and subtracts the group mean s̄.
+- Broadcast: every token in rollout i gets the same advantage, s_i − s̄. That is the "default advantage" in docs/algorithms.md. Note that prime-rl's default does not divide by the standard deviation (the Dr. GRPO variant). max_rl normalizes by the mean instead.
+- Credit assignment: the loss never learns which tokens mattered. It pushes up the probability of all tokens in good rollouts and pushes down all tokens in bad ones. Across many samples, the tokens that really drive success get a consistent push in one direction. The rest average out as noise.
+- No value model: there is no critic and no GAE, unlike PPO. The group baseline replaces the critic, which saves memory but makes credit assignment coarser.
+
+Problems with sparse rewards
+
+- Zero signal: if every rollout in a group gets the same reward (all fail or all pass), the advantages are all 0 and that prompt gives no gradient. The orchestrator warns and skips fully empty batches. In practice this means filtering for prompts with a mid-range pass rate, like the Hendrycks sanity example, which keeps problems the reference model solves 20–80% of the time. It also means using larger group_size and a curriculum (orchestrator/curriculum/).
+- Long horizons: with many turns and a reward only at the end, credit assignment gets very noisy.
+
+Ways to get denser signal in this repo
+
+1. Shape the reward in the environment. A verifiers reward function can return partial credit. Wordle, for example, can score by how many letters are correct. This is still a per-rollout scalar, but it is richer.
+2. Length penalty. length_penalty (linear or linear-subagent) subtracts a cost for tokens and turns from the reward before the baseline.
+3. Length-weighted baseline and loss_aggregation = "prompt". These change how long rollouts weigh into the gradient. They do not change the signal's density.
+4. Real per-token signal from distillation:
+   - opd gives a per-token reverse KL against a teacher.
+   - opsd does the same with the policy as its own teacher, conditioned on a demonstration.
+   - sft gives per-token cross-entropy on teacher tokens.
+   - echo adds a small CE term on tool-response tokens.
+
+   These are the dense options. They need a teacher or demonstrations.
+5. Custom algorithm. Authoring an Algorithm in the docs lets you write your own score_group or score_episode. That is where you would put per-token or per-turn credit, such as a process reward model's per-step scores, relative-rank shaping, or turn-level rewards. The trainer doesn't need changes, because it already accepts a per-token advantages stream.
+
+hierarchical_grpo: proposer and solver
+
+- Setup: one source task produces several proposed problems. Each problem gets several solver attempts.
+- Why plain GRPO fails: solver attempts on problem A shouldn't be compared with attempts on problem B, because the problems differ in difficulty. Proposer and solver rewards also measure different jobs.
+- Baselines: each role gets its own baseline.
+  - A solver is compared only with the other solvers on the same proposed problem. Rewards [1,1,0] give advantages [1/3, 1/3, -2/3].
+  - A proposer is compared with the other proposers from the same source task. Its reward reflects how useful its problem was to the solvers.
+- Config: type = "hierarchical_grpo". Set group_size for how many problems to propose per source task, and env.n for how many solver attempts each problem gets. episode_agents selects which roles are compared. Use the env's train_proposer and train_solver settings to train only one role.
+- Limits: it only works with proposer-solver envs (env.taskset.id = "proposer-solver"). If a comparison group has only one trace, such as env.n = 1 for solvers, its advantage is 0.
+
+rae: multi-agent self-play
+
+- Source: it implements SPIRAL's role-conditioned advantage estimation (arXiv:2506.24119).
+- Use case: zero-sum games, where one episode produces one trace per agent and all of them are trainable.
+- Why a group mean fails: in a zero-sum game the rewards sum to about 0 no matter what the policy does. The group mean carries no information, and a first-mover advantage becomes permanent credit for one side.
+- Baseline: each agent keeps an exponential moving average of its own rewards. Advantage is reward minus that agent's pre-update baseline. The update uses decay (default 0.95). Baselines are keyed per environment and agent.
+- Practical notes:
+  - group_size = 1 is fine. It needs no sibling rollouts.
+  - Advantages are not normalized.
+  - Baselines live in orchestrator memory, so after a restart they take roughly 1/(1−decay) traces per agent to warm up again.
+- Config: type = "rae".
+
+
+GRPO in details 
+This is how GRPO runs in prime-rl, traced through the code. The orchestrator scores rollouts, and the trainer computes the loss and takes the gradient step.
+
+1. Rollouts
+
+- For each prompt, the orchestrator samples group_size rollouts from the current policy through vLLM.
+- The environment scores each finished rollout with a single scalar trace.reward.
+- vLLM also records the sampling log-probability of every generated token. This is inference_logprobs, called μ in the docs.
+
+2. Scoring: GRPOAlgorithm.score_group (orchestrator/algo/grpo.py)
+
+It runs once a group's rollouts are complete:
+
+rewards   = [trace.reward for each trainable trace in the group]
+shaped    = rewards                    # minus optional length penalty
+baseline  = shaped.mean()              # or length-weighted mean if enabled
+advantages = shaped - baseline         # one scalar per rollout
+assign_advantages(trace, advantage)    # copied onto every sampled token
+
+- No std division: the advantage is r_i − mean(r), as in Dr. GRPO.
+- Length penalty (optional): rewards.mean() × (weighted fraction of output tokens, input tokens and turns) is subtracted from each reward before the baseline.
+- Length-weighted baseline (optional): it replaces the mean with Σ L_i s_i / Σ L_i.
+- Prompt-mean aggregation (optional): loss_aggregation = "prompt" gives each token an rl weight of 1/T_q.
+- Masks: only policy-sampled tokens get an advantage. Prompt tokens, tool outputs and environment tokens are masked out.
+- Packing: the orchestrator flattens the traces into training samples carrying input_ids, advantages, inference_logprobs, a loss mask and the temperature. It then packs them into micro-batches and ships them to the trainer.
+
+3. Trainer forward pass (trainer/rl/train.py, forward_backward)
+
+- Normalization counts: rl_scale, ce_scale and ref_kl_scale are all-reduced across data-parallel ranks. For plain GRPO, rl_scale is the total number of trainable tokens in the global batch.
+- Forward pass: the micro-batch goes through the model with the per-token sampling temperature. Logits are divided by that temperature, then selective_log_softmax gives trainer_logprobs for the sampled tokens, called π. A fused output layer can also compute them directly.
+- Shifting: the log-probs are shifted right so they align with the input positions.
+- Splitting: the packed sequence is split per sample with .split(sequence_lengths).
+
+4. Loss: compute_loss calling IPOLoss.loss (trainer/rl/loss.py)
+
+For the tokens in the loss mask:
+
+log_ratio = π_logprob − μ_logprob
+|π − μ|   = e^max · (−expm1(min − max))      # absolute prob difference
+keep      = |π − μ| ≤ eps  (0.3)           # drop tokens that moved too much
+ratio     = exp(log_ratio), capped at max_importance_ratio (gradient kept)
+per_token = − adv_tau · A · ratio
+loss      = Σ per_token over kept tokens
+
+- Kept tokens: the gradient flows through π, through π/μ. The advantage is the group-relative reward.
+- Dropped tokens: tokens whose probability moved more than eps contribute nothing, and they are logged as is_masked.
+- Why it's off-policy: μ is an older policy because async training runs one step behind. The ratio corrects for that. It is not PPO's clipped min, which is a different mechanism.
+- Weights: if an rl weight stream is present, it multiplies each token's loss.
+- Not in the loss: there is no KL penalty to a reference model and no entropy bonus in plain GRPO.
+
+5. Normalization and backward
+
+- Each micro-batch loss is a sum over tokens, so it is not yet an average.
+- The trainer backpropagates Σ_c L_c · max_scale / N_c per micro-batch, which accumulates gradients over all micro-batches in the step. The division by max_scale happens once, after backward.
+- scale_gradients_ then undoes FSDP's per-rank averaging, so the final gradient is the true per-token mean over the global batch. It doesn't depend on the batch size.
+
+6. The step
+
+(optional) clip_grad_norm_(max_norm)
+optimizer.step(); optimizer.zero_grad()
+scheduler.step()                                  # lr schedule
+weight_sender.broadcast(model, step)              # push policy v_step to inference
+
+- This is one optimizer step per batch. There are no multiple PPO epochs or minibatch passes over the same rollouts. A batch is used once.
+- Async: inference is already generating the next batch with the previous policy while this step runs. That is why max_staleness and μ exist.
+- Checkpoints: a checkpoint is saved every ckpt.interval steps.
+
+Summary
+
+rewards → (r − group mean) → per-token advantage
+        → loss = −Σ A · (π/μ) over tokens inside the |π−μ|≤0.3 trust region
+        → divide by global token count → clip grad norm → optimizer step → broadcast weights

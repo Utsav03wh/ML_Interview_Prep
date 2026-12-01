@@ -114,6 +114,7 @@ See [Distributed Training, section 7](distributed-training.md) for how the dimen
 
 ## Reading list
 
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 11 (mixture of experts)
 - Shazeer et al. 2017 (sparsely-gated MoE), GShard, Switch Transformer
 - Mixtral of Experts, DeepSeekMoE, DeepSeek-V3 technical report (aux-loss-free balancing, node-limited routing, DualPipe)
 - DeepEP and DeepSeek's inference-system write-up (wide expert parallelism)

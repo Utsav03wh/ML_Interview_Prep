@@ -1,0 +1,17 @@
+Goals 
+
+1) Train models how to solve tasks and self improve themselves .
+
+2) Meta training loss which rewards not only for future rewards (improving future performance) but also solve them efficiently better plasticity 
+
+3) Use interactive games and physics environments where agents must experiment, learn, and reuse knowledge over time.
+
+4) diverse reasoning skills including efficient exploration, information acquisition, multi-step planning, and world modeling
+
+5) Transfer from games: Does learning to self improve on games transfer to other tasks.
+
+6) Beyond harness edits (?): Explore whether the model can learn to choose between improving skills, memories, tools, training data, or its own weights.
+
+7) Train an agent to learn on new tasks and also improve on those task.
+
+8) Interleaved In context and Parametric learning 

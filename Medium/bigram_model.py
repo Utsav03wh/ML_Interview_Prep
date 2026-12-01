@@ -63,7 +63,7 @@ class BigramLanguageModel(nn.Module):
 
          idx_next= torch.multinomial(probs,num_samples=1)
 
-         idx= torch.cat([idx.idx_next],dim=1)
+         idx= torch.cat([idx,idx_next],dim=1)
 
      return idx # [B,s+ max_new_tpkens]
 

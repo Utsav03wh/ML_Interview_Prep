@@ -270,3 +270,7 @@ Ring all-reduce time         ≈ 2 · (N−1)/N · bytes / link bandwidth
 - Explain the difference between throughput and goodput. Why did DistServe optimise goodput?
 - TPOT looks fine but users complain about stutter. What metric do you check, and what is the probable cause?
 - Estimate the $/1M tokens for serving a 70B model on 8×H100.
+
+## Reading list
+
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Week 4 (GPU architecture) for the hardware background

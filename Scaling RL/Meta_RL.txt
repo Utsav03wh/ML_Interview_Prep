@@ -1,0 +1,4 @@
+Deep RL is very data-hungry, and the policies it learns don’t transfer well. Meta-RL tries to fix this by treating the RL algorithm itself as something to be learned. You run a slow, sample-inefficient learning process (the outer loop, or meta-training) over many tasks. The goal is to produce a fast, sample-efficient RL algorithm (the inner loop, or adaptation) that can quickly learn a new task from the same distribution.
+
+MAML meta-learns a policy initialisation so that a few policy-gradient steps adapt it well to a new task.
+RL² uses a recurrent network whose hidden state persists across episodes, so the “learning” happens inside the network’s activations.

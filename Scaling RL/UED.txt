@@ -1,0 +1,65 @@
+
+PAIRED: https://arxiv.org/pdf/2012.02096
+
+Core Problem:
+Training RL agents that are robust and able to transfer to new tasks usually requires engineers to manually design a distribution of training environments. Doing this by hand is time-consuming and prone to missing edge cases
+
+Goal: 
+1) Automatically Generating Environments , adapting the difficulty of environments based on agents current learning progress.
+2) Acheive Zero-shot transfer performance higly novel tasks.
+3) Regret based : difference between the returns of protagonist agent and anatagonist agent
+4) Environment Feedback must be good so that it can help the agent reason better and capabilities they acquire extend to new problems.
+
+predeccessors of Self Play : TD-Gammon AlphaGo
+
+SPIRAL paper https://arxiv.org/pdf/2506.24119
+A self-play framework where models learn by playing multi-turn, zero-sum games against continuously improving versions of themselves,
+generating an automatic curriculum of stronger opponents, and eliminating the need for human supervision. Verifier is fixed here.
+
+Idea: In game-based self-play, models learn by competing against copies
+of themselves, where game outcomes provide automatic feedback and opponents improve equally,
+maintaining a consistent challenge that drives continuous learning
+
+Multi-Agent Multi Turn training is difficult and high variance. 
+Role Conditioned Advantage Estimation (RAE) gives a stable approach which does it by maintaining exponential moving averages for each role .
+
+Objective: eliminating human supervision in training data creation . 
+Using games to improve Language model reasoning generate training data through game dynamics alone.
+
+
+Co-harness : can harness evolution be coupled with model posttrainng so that the system that generates training data improves together with the model trained on the data. 
+Co-Harness treats Harness improvement and model improvement as two alternating processes: a better
+Harness surfaces cleaner trajectories that train a stronger model, which in turn exposes higher-order Harness
+bottlenecks previously invisible under a weaker policy. 
+
+
+SPADE paper: 
+
+1) The environment deginer and the reasoning agent are traiend with RL with a hint based regret reward .
+2) hint based regret reward for the environment designer  rewarded by the gap between Reasoning Agent performance with and without privileged hints.
+Normal environment can provide inflated rewards to agents trajectories but the agent might not learn anything useful from it ie reqard hacking  hint-based regret yields constrained competitive dynamics that reward environments which
+are both solvable and at the learning frontier.
+
+How it works 
+Environment designer: πθ produces an executable environment e ∈ E as a Python program implementing the Gym-style reset()/step().the transiton fucniton adn the rewards function is encoded inside this prohram .
+The Environment Designer also emits a privileged
+hint for each environment. A hint h is task-relevant information that the Environment Designer attaches to
+an environment (for example, a partial solution sketch or a key structural observation); revealing h to the
+Reasoning Agent makes the environment easier to solve, and the gap in Reasoning Agent return with versus
+without h defines the Environment Designer’s hint-based regret reward
+
+ Each self-play cycle first collects Environment Designer trajectories, and then Reasoning
+Agent trajectories from those generated environments. The Environment Designer receives hint-based regret
+(Section 4.2), whereas the Reasoning Agent receives task correctness from the environment’s reward function
+
+What the regret means intuitively:
+high regret indicates an environment at the learning frontier (solvable with hints
+but not without); low regret where the Reasoning Agent succeeds with and without the hint indicates
+mastery; and low regret with low returns even with the hint indicates an intractable environment
+
+Environment Design Needs to things to work:
+Problem: self-play environment generation cannot rely solely on a model's own weights and internal loop without risking mode collapse, repetitive templates, or re-proposing already-mastered tasks
+Two axes : corpus grounding (external topic and domain breadth) and environment memory (difficulty tracking and frontier variation).
+
+1) every trainign round the ED condiotns on some external corpus 
+2) store some cross episode buffer consisting of previosuly generated environments with regreyt scores and tags. then surface high regret seeds.

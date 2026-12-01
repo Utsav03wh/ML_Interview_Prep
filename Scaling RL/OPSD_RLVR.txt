@@ -1,0 +1,27 @@
+Offline RL .
+In this work, we make use of a finetuning strategy that involves
+generating a static dataset which is filtered according to a reward function and used for supervised
+Confidential – Google DeepMind, do not share or forward externally. 2
+Learning to Learn from Language Feedback with Social Meta-Learning
+finetuning (SFT).
+
+For a given prompt 𝑥𝑖 ∈ Dprompt, the model being trained generates
+one or more candidate solutions, {𝑦𝑖,𝑘} ∼ M𝑆 (𝑥𝑖). These generated solutions are then evaluated by a
+reward function or external verifier 𝑅(𝑥, 𝑦). A training dataset is then constructed by filtering these
+self-generated solutions, as exemplified for the case of binary rewards in Equation 
+
+Q-Priming 
+SML alone does not explicitly promote question asking (see Section 6.4), a desirable behaviour for
+navigating ambiguity. Motivated by the fact that models exhibiting certain cognitive behaviours
+have been found to better bootstrap their reasoning abilities during downstream finetuning (Gandhi
+et al., 2025), we introduce Q-priming, a preliminary SFT stage to explicitly teach this skill. For
+this stage, we generate an SFT dataset by synthetically injecting questions into dialogues. During
+data generation, if a student’s turn is incorrect, we replace its response with a generated question.
+The probability of this injection decays exponentially over turns (Equation 4), which encourages
+exploratory behaviour early in the conversation.
+
+To ensure the injected questions are useful, we again exploit the information asymmetry of
+our setup. We generate each question by providing the student model with its prior attempt and
+the teacher’s private knowledge (e.g., the ground truth solution), then prompting it to formulate
+an informative query. This creates a dataset containing examples of effective, information-seeking
+questions.

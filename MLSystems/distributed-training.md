@@ -172,6 +172,7 @@ Combine the strategies, mapped to the bandwidth hierarchy. Total GPUs = DP × TP
 
 ## Reading list
 
+- [CMU ML Systems course (mlsyscourse.org)](https://mlsyscourse.org/schedule): Weeks 5–6 (data, ZeRO, model and pipeline parallelism; rematerialization and offload)
 - Hugging Face, *The Ultra-Scale Playbook: Training LLMs on GPU Clusters*. The best single resource.
 - Lilian Weng, *How to Train Really Large Models on Many GPUs?*
 - PyTorch FSDP tutorial (and the FSDP2 `fully_shard` docs)
